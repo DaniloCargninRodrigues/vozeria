@@ -1,6 +1,8 @@
 package app.vozeria.ui
 
 import android.Manifest
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -360,6 +362,7 @@ fun SingScreen(
             position = position,
             recent = recent,
             musicKey = musicKey,
+            lines = lines,
             beats = beats,
             isPlaying = np.isPlaying,
             micGranted = micGranted,
@@ -641,6 +644,7 @@ private fun VoicePanel(
     position: Long,
     recent: List<TimedFrame>,
     musicKey: MusicKey?,
+    lines: List<LyricLine>,
     beats: BeatGrid?,
     isPlaying: Boolean,
     micGranted: Boolean,
@@ -667,7 +671,7 @@ private fun VoicePanel(
                     Legend("Sua voz", VozeriaColors.Lime)
                     if (musicKey != null) Legend("Fora do tom", OffKey)
                 }
-                VoiceLane(position, recent, musicKey)
+                VoiceLane(position, recent, musicKey, lines)
                 BeatBars(position, beats, isPlaying, recent)
             }
         }
@@ -702,7 +706,7 @@ private fun PillButton(text: String, filled: Boolean, onClick: () -> Unit) {
  * Bolinha: onde sua voz está agora.
  */
 @Composable
-private fun VoiceLane(position: Long, recent: List<TimedFrame>, musicKey: MusicKey?, height: Dp = 84.dp) {
+private fun VoiceLane(position: Long, recent: List<TimedFrame>, musicKey: MusicKey?, lines: List<LyricLine>, height: Dp = 84.dp) {
     val voiceTrail = remember(recent) { smoothTrail(recent) }
     val center = remember(recent) {
         val ref = voiceTrail.flatten().map { it.second }.sorted()
@@ -714,8 +718,9 @@ private fun VoiceLane(position: Long, recent: List<TimedFrame>, musicKey: MusicK
             .height(height)
             .semantics { contentDescription = "Tom da sua voz" },
     ) {
+        // A bolinha fica no meio: à esquerda o que você cantou, à direita o que vem.
         val pastMs = 3500f
-        val nowX = size.width * 0.86f
+        val nowX = size.width * 0.5f
         val pxPerMs = nowX / pastMs
         fun x(songMs: Long) = nowX + (songMs - position) * pxPerMs
         fun y(midi: Float) = size.height * (0.5f - (midi - center) / 18f).coerceIn(0.08f, 0.92f)
@@ -738,8 +743,29 @@ private fun VoiceLane(position: Long, recent: List<TimedFrame>, musicKey: MusicK
             for (n in low..(center + 9f).toInt() + 1) {
                 if (!musicKey.contains(n.toFloat())) continue
                 val yy = y(n.toFloat())
-                drawLine(VozeriaColors.Divider, Offset(0f, yy), Offset(nowX, yy), strokeWidth = 1.dp.toPx())
+                drawLine(VozeriaColors.Divider, Offset(0f, yy), Offset(size.width, yy), strokeWidth = 1.dp.toPx())
             }
+        }
+
+        // Os trechos em que a letra é cantada, chegando da direita: dá para ver quando entrar.
+        val barH = 4.dp.toPx()
+        val barY = size.height - barH
+        lines.forEachIndexed { i, line ->
+            if (line.text.isBlank()) return@forEachIndexed
+            val x0 = x(line.timeMs)
+            val x1 = x(LyricTiming.sungEndMs(lines, i))
+            if (x1 < 0f || x0 > size.width) return@forEachIndexed
+            val color = when {
+                x1 < nowX -> VozeriaColors.Divider
+                x0 <= nowX -> VozeriaColors.Lime.copy(alpha = 0.6f)
+                else -> VozeriaColors.Lane
+            }
+            drawRoundRect(
+                color,
+                topLeft = Offset(x0.coerceAtLeast(0f), barY),
+                size = Size((x1.coerceAtMost(size.width) - x0.coerceAtLeast(0f)).coerceAtLeast(barH), barH),
+                cornerRadius = CornerRadius(barH / 2),
+            )
         }
 
         // Marca do "agora"
@@ -982,7 +1008,7 @@ private fun TvStage(
 
             // Batida e voz
             BeatBars(position, beats, isPlaying, recent, count = 40, height = (36 * k).dp, barWidth = (8 * k).dp)
-            VoiceLane(position, recent, musicKey, height = (44 * k).dp)
+            VoiceLane(position, recent, musicKey, lines, height = (44 * k).dp)
         }
     }
 }

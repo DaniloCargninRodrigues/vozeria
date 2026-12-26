@@ -14,6 +14,14 @@
         </intent>
     </queries>
 
+    <!-- Para abrir o player da última música (Android 11+ esconde os outros apps). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

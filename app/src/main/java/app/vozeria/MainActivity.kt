@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         ScoreHistory.load(this)
         app.vozeria.Settings.load(this)
+        LastPlayed.load(this)
         setContent {
             VozeriaTheme {
                 val nowPlaying by NowPlayingTracker.state.collectAsStateWithLifecycle()

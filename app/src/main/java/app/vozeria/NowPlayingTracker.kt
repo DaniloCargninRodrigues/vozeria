@@ -78,7 +78,9 @@ object NowPlayingTracker {
         val picked = controllers.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: controllers.firstOrNull { it.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) != null }
         chosen = picked
-        _state.value = picked?.let(::toNowPlaying)
+        val np = picked?.let(::toNowPlaying)
+        _state.value = np
+        if (np != null) LastPlayed.remember(appContext, np)
     }
 
     /** Botões do player que está na tela: tocar, pausar, anterior e próxima. */

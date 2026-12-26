@@ -3,6 +3,10 @@ package app.vozeria.ui
 import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.vozeria.LastPlayed
+import app.vozeria.LastSong
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.verticalScroll
@@ -120,7 +124,11 @@ fun NowPlayingScreen(
         ) {
             when {
                 !hasAccess -> AccessCard(onGrantAccess)
-                nowPlaying == null -> EmptyCard()
+                nowPlaying == null -> {
+                    val last by LastPlayed.state.collectAsStateWithLifecycle()
+                    val song = last
+                    if (song != null) LastSongCard(song) else EmptyCard()
+                }
                 else -> {
                     val lyrics = rememberLyrics(nowPlaying)
                     PlayingCard(nowPlaying, rememberPosition(nowPlaying), lyrics, canSing = lyrics is LyricsResult.Synced, onSing = onSing)
@@ -206,6 +214,70 @@ private fun AccessCard(onGrantAccess: () -> Unit) = CardBox {
             contentColor = VozeriaColors.Ground,
         ),
     ) { Text("Permitir", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+}
+
+/** Player fechado: mostra a última música e retoma com um toque. */
+@Composable
+private fun LastSongCard(song: LastSong) = CardBox {
+    val context = LocalContext.current
+    var trying by remember(song) { mutableStateOf(false) }
+    // Se em 2,5 s o player não voltou a tocar sozinho, abre o app dele.
+    // Quando ele volta, este cartão some e a espera é cancelada.
+    LaunchedEffect(trying) {
+        if (!trying) return@LaunchedEffect
+        delay(2500)
+        LastPlayed.openPlayer(context, song)
+        trying = false
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(VozeriaColors.Muted, RoundedCornerShape(4.dp)))
+        Spacer(Modifier.size(8.dp))
+        Text("Última no ${song.playerName}", color = VozeriaColors.Muted, fontSize = 13.sp)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(72.dp)
+                .background(VozeriaColors.Border, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val art = song.art
+            if (art != null) {
+                Image(
+                    art.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)),
+                )
+            } else {
+                Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = VozeriaColors.Muted)
+            }
+        }
+        Spacer(Modifier.size(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(song.title, color = VozeriaColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (song.artist.isNotBlank()) Text(song.artist, color = VozeriaColors.Muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Button(
+        onClick = {
+            LastPlayed.resume(context, song)
+            trying = true
+        },
+        enabled = !trying,
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = VozeriaColors.Text,
+            contentColor = VozeriaColors.Ground,
+            disabledContainerColor = VozeriaColors.Border,
+            disabledContentColor = VozeriaColors.Muted,
+        ),
+    ) {
+        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.size(8.dp))
+        Text(if (trying) "Abrindo ${song.playerName}…" else "Tocar de novo", fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

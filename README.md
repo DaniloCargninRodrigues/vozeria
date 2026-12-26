@@ -6,7 +6,7 @@ Karaokê de bolso para Android: canta a música que já está tocando no seu pla
 
 - Mostra o que está tocando em qualquer player (Spotify, YouTube Music, Deezer…).
 - Busca a letra sincronizada no LRCLIB e rola junto com a música.
-- **Cantar agora**: a linha atual preenche em verde, o microfone mostra o tom da sua voz
+- **Cantar** (o play do cartão, quando a letra é encontrada): a música volta do começo, a linha atual preenche em verde, o microfone mostra o tom da sua voz
   e a nota sobe enquanto você canta. No fim, mostra ritmo, firmeza e linhas cantadas.
 
 - **Modo TV**: com uma TV conectada como segunda tela (HDMI, Miracast), a letra grande vai para a TV

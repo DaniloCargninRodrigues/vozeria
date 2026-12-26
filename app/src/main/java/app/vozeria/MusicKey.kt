@@ -69,20 +69,35 @@ object KeyRepository {
 
     private fun lookup(title: String, artist: String): Found {
         val clean = cleanTitle(title)
-        val url = "https://api.getsong.co/search/?api_key=" + enc(BuildConfig.GETSONG_KEY) +
-            "&type=both&limit=10&lookup=" + enc("song:$clean artist:$artist")
-        val json = JSONObject(get(url))
-        val list = json.opt("search") as? JSONArray ?: return Found(null) // {"search":{"error":"no result"}}
-        val wantTitle = norm(clean)
-        val wantArtist = norm(artist)
-        val songs = (0 until list.length()).map { list.getJSONObject(it) }
-        val best = songs.firstOrNull {
-            norm(it.optString("title")) == wantTitle && norm(it.optJSONObject("artist")?.optString("name").orEmpty()) == wantArtist
-        } ?: songs.firstOrNull {
-            norm(it.optJSONObject("artist")?.optString("name").orEmpty()).let { a -> a.contains(wantArtist) || wantArtist.contains(a) } &&
-                norm(it.optString("title")).let { s -> s.contains(wantTitle) || wantTitle.contains(s) }
+        // A busca deles falha com acentos ("Legião") e com "&": vai sem eles.
+        val t = norm(clean)
+        val a = norm(artist)
+        var answered = false
+        for ((type, lookup) in listOf("both" to "song:$t artist:$a", "song" to t)) {
+            val list = search(type, lookup) ?: continue
+            answered = true
+            pick(list, t, a)?.let { return Found(it) }
         }
-        return Found(best?.optString("key_of")?.let { MusicKey.parse(it) })
+        // Respondeu e não tem a música: guarda que não tem. Sem resposta: tenta de novo depois.
+        if (answered) return Found(null)
+        throw IllegalStateException("sem resposta")
+    }
+
+    /** Lista de músicas, vazia se não achou nada, ou null se a busca falhou. */
+    private fun search(type: String, lookup: String): List<JSONObject>? {
+        val url = "https://api.getsong.co/search/?api_key=" + enc(BuildConfig.GETSONG_KEY) +
+            "&type=$type&limit=10&lookup=" + enc(lookup)
+        val json = runCatching { JSONObject(get(url)) }.getOrNull() ?: return null
+        val list = json.opt("search") as? JSONArray ?: return emptyList() // {"search":{"error":"no result"}}
+        return (0 until list.length()).map { list.getJSONObject(it) }
+    }
+
+    private fun pick(songs: List<JSONObject>, wantTitle: String, wantArtist: String): MusicKey? {
+        fun artistOf(o: JSONObject) = norm(o.optJSONObject("artist")?.optString("name").orEmpty())
+        fun close(x: String, y: String) = x.isNotEmpty() && y.isNotEmpty() && (x.contains(y) || y.contains(x))
+        val best = songs.firstOrNull { norm(it.optString("title")) == wantTitle && artistOf(it) == wantArtist }
+            ?: songs.firstOrNull { close(norm(it.optString("title")), wantTitle) && close(artistOf(it), wantArtist) }
+        return best?.optString("key_of")?.let { MusicKey.parse(it) }
     }
 
     private fun cleanTitle(title: String): String =

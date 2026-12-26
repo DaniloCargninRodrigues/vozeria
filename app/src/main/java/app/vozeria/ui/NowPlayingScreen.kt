@@ -3,6 +3,10 @@ package app.vozeria.ui
 import android.os.SystemClock
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Settings
@@ -107,21 +111,24 @@ fun NowPlayingScreen(
             fontWeight = FontWeight.Bold,
         )
 
-        var canSing = false
-        when {
-            !hasAccess -> AccessCard(onGrantAccess)
-            nowPlaying == null -> EmptyCard()
-            else -> {
-                val lyrics = rememberLyrics(nowPlaying)
-                canSing = lyrics is LyricsResult.Synced
-                PlayingCard(nowPlaying, rememberPosition(nowPlaying), lyrics)
+        // O resto rola: com títulos longos e várias notas nada fica espremido.
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            when {
+                !hasAccess -> AccessCard(onGrantAccess)
+                nowPlaying == null -> EmptyCard()
+                else -> {
+                    val lyrics = rememberLyrics(nowPlaying)
+                    PlayingCard(nowPlaying, rememberPosition(nowPlaying), lyrics, canSing = lyrics is LyricsResult.Synced, onSing = onSing)
+                }
             }
+
+            if (history.isNotEmpty()) RecentScores(history.take(3))
         }
-
-        if (history.isNotEmpty()) RecentScores(history.take(3))
-
-        Spacer(Modifier.weight(1f))
-        SingButton(enabled = canSing, onSing)
     }
 }
 
@@ -212,7 +219,7 @@ private fun EmptyCard() = CardBox {
 }
 
 @Composable
-private fun PlayingCard(np: NowPlaying, position: Long, lyrics: LyricsResult?) = CardBox {
+private fun PlayingCard(np: NowPlaying, position: Long, lyrics: LyricsResult?, canSing: Boolean, onSing: () -> Unit) = CardBox {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
@@ -258,13 +265,18 @@ private fun PlayingCard(np: NowPlaying, position: Long, lyrics: LyricsResult?) =
         PlayerButton(Icons.Rounded.SkipPrevious, "Música anterior", filled = false) {
             NowPlayingTracker.controls()?.skipToPrevious()
         }
-        PlayerButton(
-            if (np.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            if (np.isPlaying) "Pausar" else "Tocar",
-            filled = true,
-        ) {
-            val c = NowPlayingTracker.controls()
-            if (np.isPlaying) c?.pause() else c?.play()
+        if (canSing) {
+            // Com letra, o play já é o cantar: a música volta do começo no player e a letra abre.
+            SingButton(onSing)
+        } else {
+            PlayerButton(
+                if (np.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                if (np.isPlaying) "Pausar" else "Tocar",
+                filled = true,
+            ) {
+                val c = NowPlayingTracker.controls()
+                if (np.isPlaying) c?.pause() else c?.play()
+            }
         }
         PlayerButton(Icons.Rounded.SkipNext, "Próxima música", filled = false) {
             NowPlayingTracker.controls()?.skipToNext()
@@ -374,12 +386,12 @@ private fun whenLabel(at: Long): String {
 }
 
 @Composable
-private fun SingButton(enabled: Boolean, onClick: () -> Unit) {
+private fun SingButton(onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().height(60.dp),
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.height(56.dp),
+        shape = RoundedCornerShape(28.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = VozeriaColors.Lime,
             contentColor = VozeriaColors.Ground,
@@ -387,9 +399,9 @@ private fun SingButton(enabled: Boolean, onClick: () -> Unit) {
             disabledContentColor = VozeriaColors.Muted,
         ),
     ) {
-        Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.size(10.dp))
-        Text("Cantar agora", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.size(8.dp))
+        Text("Cantar", fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     }
 }
 

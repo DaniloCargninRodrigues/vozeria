@@ -1,0 +1,67 @@
+package app.vozeria
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Uma nota guardada. [name] é a assinatura, como nos fliperamas (até 10 letras). */
+data class PastScore(val title: String, val score: Int, val atMillis: Long, val name: String? = null)
+
+/** As últimas notas, guardadas só no celular. */
+object ScoreHistory {
+    private const val PREFS = "vozeria"
+    private const val KEY = "ultimas_notas"
+    private const val KEY_NAME = "assinatura"
+    private const val MAX = 10
+
+    private val _items = MutableStateFlow<List<PastScore>>(emptyList())
+    val items: StateFlow<List<PastScore>> = _items.asStateFlow()
+
+    /** A última assinatura usada, para já vir preenchida na próxima vez. */
+    var lastName: String = ""
+        private set
+
+    fun load(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        lastName = prefs.getString(KEY_NAME, null) ?: ""
+        val raw = prefs.getString(KEY, null) ?: return
+        _items.value = runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                PastScore(o.getString("t"), o.getInt("s"), o.getLong("a"), o.optString("n").ifBlank { null })
+            }
+        }.getOrDefault(emptyList())
+            // Notas 0 de testes antigos (terminar sem cantar) não contam.
+            .filter { it.score > 0 }
+    }
+
+    /** Guarda a nota já assinada com a última assinatura e devolve o momento, que serve de identificação. */
+    fun add(context: Context, title: String, score: Int): Long {
+        val at = System.currentTimeMillis()
+        save(context, (listOf(PastScore(title, score, at, lastName.ifBlank { null })) + _items.value).take(MAX))
+        return at
+    }
+
+    /** Troca a assinatura de uma nota. */
+    fun sign(context: Context, atMillis: Long, name: String) {
+        lastName = name
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_NAME, name).apply()
+        save(context, _items.value.map { if (it.atMillis == atMillis) it.copy(name = name.ifBlank { null }) else it })
+    }
+
+    /** Apaga todas as notas guardadas (a assinatura continua). */
+    fun clear(context: Context) = save(context, emptyList())
+
+    private fun save(context: Context, list: List<PastScore>) {
+        _items.value = list
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().put("t", it.title).put("s", it.score).put("a", it.atMillis).put("n", it.name ?: ""))
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+    }
+}

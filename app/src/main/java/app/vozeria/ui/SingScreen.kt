@@ -647,12 +647,10 @@ private fun VoicePanel(
             }
             micError -> Text("Não consegui usar o microfone. Feche outros apps que estejam gravando e tente de novo.", color = VozeriaColors.Muted, fontSize = 13.sp)
             else -> {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Legend("Sua voz", VozeriaColors.Lime)
-                        if (musicKey != null) Legend("Fora do tom", OffKey)
-                    }
-                    Text("Com fone a nota fica mais justa", color = VozeriaColors.Faded, fontSize = 12.sp)
+                // Só a legenda das cores; dicas de uso não aparecem durante a festa.
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Legend("Sua voz", VozeriaColors.Lime)
+                    if (musicKey != null) Legend("Fora do tom", OffKey)
                 }
                 VoiceLane(position, recent, musicKey)
                 BeatBars(position, beats, isPlaying, recent)

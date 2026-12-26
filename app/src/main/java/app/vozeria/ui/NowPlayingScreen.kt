@@ -135,7 +135,7 @@ fun NowPlayingScreen(
                 }
             }
 
-            if (history.isNotEmpty()) RecentScores(history.take(3))
+            if (history.isNotEmpty()) TopScores(history)
         }
     }
 }
@@ -409,11 +409,15 @@ private fun LyricsStatus(lyrics: LyricsResult?) {
 }
 
 @Composable
-private fun RecentScores(items: List<PastScore>) {
+private fun TopScores(history: List<PastScore>) {
+    // Maior nota primeiro; no empate, quem fez antes fica na frente, como no fliperama.
+    val items = remember(history) {
+        history.sortedWith(compareByDescending<PastScore> { it.score }.thenBy { it.atMillis }).take(100)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("SUAS ÚLTIMAS NOTAS", color = VozeriaColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        Text("TOP 100", color = VozeriaColors.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
         Column {
-            items.forEach { item ->
+            items.forEachIndexed { index, item ->
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -421,6 +425,13 @@ private fun RecentScores(items: List<PastScore>) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
+                    Text(
+                        "${index + 1}",
+                        color = if (index < 3) VozeriaColors.Lime else VozeriaColors.Faded,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(36.dp),
+                    )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.title, color = VozeriaColors.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val name = item.name

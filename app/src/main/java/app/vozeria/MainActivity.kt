@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
                                 np = np,
                                 onFinish = {
                                     // Média de antes, para dizer se foi acima ou abaixo do costume.
-                                    val before = history.takeIf { h -> h.isNotEmpty() }?.map { h -> h.score }?.average()?.toInt()
+                                    val before = history.take(10).takeIf { h -> h.isNotEmpty() }?.map { h -> h.score }?.average()?.toInt() // média das 10 mais recentes
                                     // Só guarda quando deu para avaliar: pelo menos 3 linhas e alguma cantada.
                                     val savedAt = if (it.linesTotal >= 3 && it.linesSung >= 1) {
                                         ScoreHistory.add(this@MainActivity, it.title, it.score)

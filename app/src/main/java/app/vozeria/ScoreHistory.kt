@@ -15,7 +15,8 @@ object ScoreHistory {
     private const val PREFS = "vozeria"
     private const val KEY = "ultimas_notas"
     private const val KEY_NAME = "assinatura"
-    private const val MAX = 10
+    /** O ranking guarda as 100 melhores; uma nota nova só sai se for a pior. */
+    private const val MAX = 100
 
     private val _items = MutableStateFlow<List<PastScore>>(emptyList())
     val items: StateFlow<List<PastScore>> = _items.asStateFlow()
@@ -42,7 +43,10 @@ object ScoreHistory {
     /** Guarda a nota já assinada com a última assinatura e devolve o momento, que serve de identificação. */
     fun add(context: Context, title: String, score: Int): Long {
         val at = System.currentTimeMillis()
-        save(context, (listOf(PastScore(title, score, at, lastName.ifBlank { null })) + _items.value).take(MAX))
+        val all = listOf(PastScore(title, score, at, lastName.ifBlank { null })) + _items.value
+        // Passou de 100: some a pior nota (a mais antiga, no empate). A lista segue da mais nova para a mais antiga.
+        val keep = all.sortedWith(compareByDescending<PastScore> { it.score }.thenByDescending { it.atMillis }).take(MAX).toSet()
+        save(context, all.filter { it in keep })
         return at
     }
 

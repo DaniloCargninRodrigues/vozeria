@@ -111,6 +111,15 @@ fun ResultScreen(
                 )
             }
             Details(result)
+            if (result.estimated) {
+                Text(
+                    "Letra sem tempo: a nota vale pela sua voz ao longo da música.",
+                    color = VozeriaColors.Faded,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             WeakSpots(result)
         }
 
@@ -265,7 +274,7 @@ private const val MAX_NAME = 10
 @Composable
 private fun Details(result: SingResult) {
     val items = buildList {
-        add("Ritmo" to "${(result.rhythm * 100).roundToInt()}%")
+        add((if (result.estimated) "Presença" else "Ritmo") to "${(result.rhythm * 100).roundToInt()}%")
         add("Firmeza" to "${(result.steadiness * 100).roundToInt()}%")
         result.tuning?.let { add("Afinação" to "${(it * 100).roundToInt()}%") }
         add("Linhas" to "${result.linesSung}/${result.linesTotal}")

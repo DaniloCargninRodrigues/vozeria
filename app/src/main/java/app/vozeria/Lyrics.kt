@@ -22,6 +22,31 @@ sealed interface LyricsResult {
 }
 
 /**
+ * Para letras sem tempo: espalha as frases pela música, as maiores ganhando mais
+ * tempo, pulando a introdução e o fim (quase sempre só instrumental).
+ * Não é exato, mas acompanha; o arrastar com o dedo corrige o resto.
+ */
+fun estimateLines(text: String, durationMs: Long): List<LyricLine> {
+    val raw = text.lines().map { it.trim() }
+    // Junta linhas em branco seguidas numa só pausa e tira as das pontas.
+    val rows = raw.filterIndexed { i, s -> s.isNotEmpty() || (i > 0 && raw[i - 1].isNotEmpty()) }
+        .dropWhile { it.isEmpty() }.dropLastWhile { it.isEmpty() }
+    if (rows.isEmpty()) return emptyList()
+    val total = if (durationMs > 0) durationMs else rows.size * 4000L
+    val start = (total * 0.08).toLong().coerceIn(8_000L, 25_000L).coerceAtMost(total / 3)
+    val end = total - (total * 0.06).toLong().coerceIn(5_000L, 15_000L)
+    val weights = rows.map { if (it.isEmpty()) 6f else maxOf(10, it.length).toFloat() }
+    val span = (end - start).coerceAtLeast(rows.size * 1000L)
+    val sum = weights.sum()
+    var t = start.toFloat()
+    return rows.mapIndexed { i, s ->
+        val line = LyricLine(t.toLong(), s)
+        t += span * weights[i] / sum
+        line
+    }
+}
+
+/**
  * Busca letras no LRCLIB (lrclib.net), um banco aberto de letras sincronizadas.
  * Só o nome da música, o artista e a duração são enviados.
  */

@@ -8,7 +8,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Uma nota guardada. [name] é a assinatura, como nos fliperamas (até 10 letras). */
-data class PastScore(val title: String, val score: Int, val atMillis: Long, val name: String? = null)
+data class PastScore(
+    val title: String,
+    val score: Int,
+    val atMillis: Long,
+    val name: String? = null,
+    /** Cantada com letra sem tempo: a nota não se compara de igual para igual. */
+    val estimated: Boolean = false,
+)
 
 /** As últimas notas, guardadas só no celular. */
 object ScoreHistory {
@@ -33,7 +40,7 @@ object ScoreHistory {
             val arr = JSONArray(raw)
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                PastScore(o.getString("t"), o.getInt("s"), o.getLong("a"), o.optString("n").ifBlank { null })
+                PastScore(o.getString("t"), o.getInt("s"), o.getLong("a"), o.optString("n").ifBlank { null }, o.optBoolean("e"))
             }
         }.getOrDefault(emptyList())
             // Notas 0 de testes antigos (terminar sem cantar) não contam.
@@ -41,9 +48,9 @@ object ScoreHistory {
     }
 
     /** Guarda a nota já assinada com a última assinatura e devolve o momento, que serve de identificação. */
-    fun add(context: Context, title: String, score: Int): Long {
+    fun add(context: Context, title: String, score: Int, estimated: Boolean = false): Long {
         val at = System.currentTimeMillis()
-        val all = listOf(PastScore(title, score, at, lastName.ifBlank { null })) + _items.value
+        val all = listOf(PastScore(title, score, at, lastName.ifBlank { null }, estimated)) + _items.value
         // Passou de 100: some a pior nota (a mais antiga, no empate). A lista segue da mais nova para a mais antiga.
         val keep = all.sortedWith(compareByDescending<PastScore> { it.score }.thenByDescending { it.atMillis }).take(MAX).toSet()
         save(context, all.filter { it in keep })
@@ -64,7 +71,7 @@ object ScoreHistory {
         _items.value = list
         val arr = JSONArray()
         list.forEach {
-            arr.put(JSONObject().put("t", it.title).put("s", it.score).put("a", it.atMillis).put("n", it.name ?: ""))
+            arr.put(JSONObject().put("t", it.title).put("s", it.score).put("a", it.atMillis).put("n", it.name ?: "").put("e", it.estimated))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
     }

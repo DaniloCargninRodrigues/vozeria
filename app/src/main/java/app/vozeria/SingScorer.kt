@@ -61,6 +61,18 @@ class SingScorer(private val difficulty: Difficulty = Difficulty.Normal) {
         Difficulty.Hard -> 0.94f
     }
 
+    /**
+     * Letra sem tempo, com os tempos estimados: o ritmo vira "presença" (o quanto você
+     * cantou ao longo da música) e não há "onde melhorar", porque os tempos são chutados.
+     */
+    var estimated = false
+
+    private val presenceTarget = when (difficulty) {
+        Difficulty.Easy -> 0.3f
+        Difficulty.Normal -> 0.4f
+        Difficulty.Hard -> 0.5f
+    }
+
     /** A tonalidade chega da internet depois que você começa; dali em diante a afinação conta. */
     var key: MusicKey? = null
 
@@ -81,9 +93,12 @@ class SingScorer(private val difficulty: Difficulty = Difficulty.Normal) {
     fun feed(frame: VoiceFrame, lines: List<LyricLine>, positionMs: Long, isPlaying: Boolean) {
         if (!isPlaying || lines.isEmpty()) return
         val i = LyricTiming.currentIndex(lines, positionMs)
-        val shouldSing = i >= 0 &&
-            lines[i].text.isNotBlank() &&
-            positionMs < LyricTiming.sungEndMs(lines, i)
+        val shouldSing = if (estimated) {
+            // Do começo da primeira frase até o fim da última, pausas incluídas.
+            i >= 0 && positionMs < LyricTiming.sungEndMs(lines, lines.lastIndex)
+        } else {
+            i >= 0 && lines[i].text.isNotBlank() && positionMs < LyricTiming.sungEndMs(lines, i)
+        }
 
         if (shouldSing) {
             expected++
@@ -117,7 +132,7 @@ class SingScorer(private val difficulty: Difficulty = Difficulty.Normal) {
     }
 
     /** Ritmo de 0 a 1. Cantar 70% do tempo da linha já conta como completo, por causa das pausas entre palavras. */
-    val rhythm: Float get() = if (expected == 0) 0f else min(1f, hits.toFloat() / expected / rhythmTarget)
+    val rhythm: Float get() = if (expected == 0) 0f else min(1f, hits.toFloat() / expected / (if (estimated) presenceTarget else rhythmTarget))
 
     val steadiness: Float get() = if (voiced < 2) 0f else steady.toFloat() / (voiced - 1)
 
@@ -136,7 +151,7 @@ class SingScorer(private val difficulty: Difficulty = Difficulty.Normal) {
     }
 
     /** Linhas em que a pessoa cantou pelo menos 40% do tempo. */
-    val linesSung: Int get() = linesExpected.count { (i, n) -> (linesHit[i] ?: 0) >= n * 0.4f }
+    val linesSung: Int get() = linesExpected.count { (i, n) -> (linesHit[i] ?: 0) >= n * (if (estimated) 0.2f else 0.4f) }
     val linesTotal: Int get() = linesExpected.size
 
     /**
@@ -144,6 +159,7 @@ class SingScorer(private val difficulty: Difficulty = Difficulty.Normal) {
      * Só entram linhas que a música chegou a tocar enquanto você cantava.
      */
     fun weakSpots(lines: List<LyricLine>, max: Int = 3): List<WeakSpot> {
+        if (estimated) return emptyList()
         val spots = ArrayList<Pair<Float, WeakSpot>>()
         for ((i, n) in linesExpected) {
             if (n < 8 || i !in lines.indices) continue // linha curta demais para julgar

@@ -113,6 +113,7 @@ import app.vozeria.BeatGrid
 import app.vozeria.KeyRepository
 import app.vozeria.MusicKey
 import app.vozeria.Settings
+import app.vozeria.estimateLines
 import app.vozeria.SingScorer
 import app.vozeria.TempoRepository
 import app.vozeria.VoiceFrame
@@ -133,6 +134,8 @@ data class SingResult(
     val tuning: Float? = null,
     val linesSung: Int,
     val linesTotal: Int,
+    /** Letra sem tempo: rolou sozinha e a nota vale pela voz ao longo da música. */
+    val estimated: Boolean = false,
     val art: Bitmap?,
     val weakSpots: List<WeakSpot>,
 )
@@ -156,7 +159,16 @@ fun SingScreen(
     LaunchedEffect(Unit) { if (!micGranted) askMic.launch(Manifest.permission.RECORD_AUDIO) }
 
     val lyrics = rememberLyrics(np)
-    val lines = (lyrics as? LyricsResult.Synced)?.lines.orEmpty()
+    // Letra sem tempo também canta: os tempos são estimados pela duração da música.
+    val syncedLines = (lyrics as? LyricsResult.Synced)?.lines.orEmpty()
+    val estimated = lyrics is LyricsResult.Plain
+    val lines = remember(lyrics, np.durationMs) {
+        when (lyrics) {
+            is LyricsResult.Synced -> lyrics.lines
+            is LyricsResult.Plain -> estimateLines(lyrics.text, np.durationMs)
+            else -> emptyList()
+        }
+    }
     val settings by Settings.state.collectAsStateWithLifecycle()
     // ~30 vezes por segundo, para a letra e a faixa da voz andarem lisas.
     // O atraso do Bluetooth/TV faz a letra esperar o som chegar no seu ouvido.
@@ -165,7 +177,8 @@ fun SingScreen(
     LaunchedEffect(np.title, np.artist) {
         bpm = TempoRepository.bpm(np.title, np.artist, np.durationMs)
     }
-    val beats = remember(bpm, lines) { bpm?.let { BeatGrid(it, lines) } }
+    // A fase da batida vem dos tempos reais da letra; estimados só atrapalhariam.
+    val beats = remember(bpm, syncedLines) { bpm?.let { BeatGrid(it, syncedLines) } }
     var musicKey by remember(np.title, np.artist) { mutableStateOf<MusicKey?>(null) }
     LaunchedEffect(np.title, np.artist) {
         musicKey = KeyRepository.find(np.title, np.artist)
@@ -189,6 +202,7 @@ fun SingScreen(
     val currentLines by rememberUpdatedState(lines)
     // A tonalidade pode chegar depois que você começou: daí em diante a afinação conta.
     LaunchedEffect(musicKey, scorer) { scorer.key = musicKey }
+    LaunchedEffect(estimated, scorer) { scorer.estimated = estimated }
     val currentSame by rememberUpdatedState(sameSong)
     val currentDelay by rememberUpdatedState(settings.delayMs)
 
@@ -218,6 +232,7 @@ fun SingScreen(
         tuning = scorer.tuning,
         linesSung = scorer.linesSung,
         linesTotal = scorer.linesTotal,
+        estimated = scorer.estimated,
         art = sessionArt,
         weakSpots = scorer.weakSpots(sessionLines),
     )
@@ -335,8 +350,8 @@ fun SingScreen(
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             when (lyrics) {
                 null -> Hint("Procurando a letra…")
-                is LyricsResult.Synced -> ScrubLines(lines, position, np.durationMs) { shown -> KaraokeLines(lines, shown, scale = settings.fontScale) }
-                else -> Hint("Essa música não tem letra sincronizada, então não dá para dar nota. Tente outra.")
+                is LyricsResult.Synced, is LyricsResult.Plain -> ScrubLines(lines, position, np.durationMs) { shown -> KaraokeLines(lines, shown, scale = settings.fontScale) }
+                else -> Hint("Não achei a letra dessa música. Tente outra.")
             }
         }
 
@@ -960,8 +975,8 @@ private fun TvStage(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when (lyrics) {
                     null -> Text("Procurando a letra…", color = VozeriaColors.Muted, fontSize = (22 * k).sp)
-                    is LyricsResult.Synced -> KaraokeLines(lines, position, scale = 1.2f * k * fontScale, centered = true)
-                    else -> Text("Essa música não tem letra sincronizada.", color = VozeriaColors.Muted, fontSize = (22 * k).sp)
+                    is LyricsResult.Synced, is LyricsResult.Plain -> KaraokeLines(lines, position, scale = 1.2f * k * fontScale, centered = true)
+                    else -> Text("Não achei a letra dessa música.", color = VozeriaColors.Muted, fontSize = (22 * k).sp)
                 }
             }
 

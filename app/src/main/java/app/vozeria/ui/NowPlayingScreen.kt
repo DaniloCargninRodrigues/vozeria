@@ -131,7 +131,7 @@ fun NowPlayingScreen(
                 }
                 else -> {
                     val lyrics = rememberLyrics(nowPlaying)
-                    PlayingCard(nowPlaying, rememberPosition(nowPlaying), lyrics, canSing = lyrics is LyricsResult.Synced, onSing = onSing)
+                    PlayingCard(nowPlaying, rememberPosition(nowPlaying), lyrics, canSing = lyrics is LyricsResult.Synced || lyrics is LyricsResult.Plain, onSing = onSing)
                 }
             }
 
@@ -394,7 +394,7 @@ private fun LyricsStatus(lyrics: LyricsResult?) {
     val (text, found) = when (lyrics) {
         null -> "Procurando a letra…" to false
         is LyricsResult.Synced -> "Letra sincronizada encontrada" to true
-        is LyricsResult.Plain -> "Letra sem tempo, não dá para cantar" to false
+        is LyricsResult.Plain -> "Letra sem tempo: rola sozinha" to false
         LyricsResult.NotFound -> "Letra não encontrada" to false
         LyricsResult.Offline -> "Sem internet para buscar a letra" to false
     }
@@ -434,13 +434,14 @@ private fun TopScores(history: List<PastScore>) {
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.title, color = VozeriaColors.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val name = item.name
-                        if (name != null) {
-                            // A assinatura de fliperama no lugar da data.
-                            Text(name, color = VozeriaColors.Muted, fontSize = 12.sp, maxLines = 1)
-                        } else {
-                            Text(whenLabel(item.atMillis), color = VozeriaColors.Muted, fontSize = 12.sp)
-                        }
+                        // A assinatura de fliperama no lugar da data; "sem tempo" quando a letra não tinha tempos.
+                        val who = item.name ?: whenLabel(item.atMillis)
+                        Text(
+                            if (item.estimated) "$who · sem tempo" else who,
+                            color = VozeriaColors.Muted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                        )
                     }
                     Text("${item.score}", color = VozeriaColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
